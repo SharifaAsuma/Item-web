@@ -307,9 +307,16 @@ public class ApiServer {
       r.errors.add("名前を入力してください。");
     }
 
+    // 変更前
+    // String category = trimOrEmpty(f.get("category"));
+    // if (category.isEmpty()) {
+    // r.errors.add("カテゴリを選んでください。");
+    // }
+
+    // 変更後
     String category = trimOrEmpty(f.get("category"));
     if (category.isEmpty()) {
-      r.errors.add("カテゴリを選んでください。");
+      category = "未分類"; // 未選択なら「未分類」として保存する
     }
 
     // 購入日・保証期限は任意(未入力なら null のまま保存する)
