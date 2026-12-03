@@ -821,7 +821,9 @@ input[type=number],
 /* ---------------------------------------------------------------------
    保管場所タブ・場所の見出し行・並び替えモーダル
    --------------------------------------------------------------------- */
-.tabs-row {
+
+/* 変更前 */
+/*.tabs-row {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -840,6 +842,24 @@ input[type=number],
 
 .tabs::-webkit-scrollbar {
 	display: none;
+}
+*/
+
+/* 変更後 */
+.tabs-row {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 14px;
+}
+
+.tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 2px 0;
+	flex: 1;
 }
 
 .tab {
