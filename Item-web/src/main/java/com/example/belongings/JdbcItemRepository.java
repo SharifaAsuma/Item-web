@@ -191,7 +191,12 @@ public class JdbcItemRepository implements ItemRepository {
   }
 
   /** 登録のSQL。? は「名前, カテゴリ, 保管場所, 購入日, 値段, 購入店舗, 保証期限, 備考」の8個(手放した日は常にNULLで登録) */
-  private String insertSql() {
+
+  // 変更前（IDの自動振り分けのために変更）
+  // private String insertSql() {
+
+  // 変更後（IDの自動振り分けのために変更）
+  private String insertSql(Connection conn, String location) throws SQLException {
     String cols = q(c.colName) + ", " + q(c.colCategory) + ", " + q(c.colLocation) + ", "
         + q(c.colPurchase) + ", " + q(c.colPrice) + ", " + q(c.colStore) + ", " + q(c.colWarranty)
         + ", " + q(c.colNote) + ", " + q(c.colDispose);
@@ -203,9 +208,60 @@ public class JdbcItemRepository implements ItemRepository {
       return "INSERT INTO " + q(c.table) + " (" + cols + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
     }
     // ID列が自動採番でない場合: 「いまの最大ID + 1」を新しいIDにして登録する
-    return "INSERT INTO " + q(c.table) + " (" + q(c.colId) + ", " + cols + ") "
-        + "SELECT COALESCE(MAX(" + q(c.colId) + "), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM "
-        + q(c.table);
+    return "INSERT INTO " +
+
+    // 変更前（IDの自動振り分けのために変更）
+    // q(c.table) + " (" + q(c.colId) + ", " + cols + ") " + "SELECT COALESCE(MAX(" + q(c.colId)
+    // + "), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM " + q(c.table);
+
+    // 変更後(? の並びは、今のコードのまま変えない)
+        q(c.table) + " (" + q(c.colId) + ", " + cols + ") " + "SELECT " + nextIdExpr(conn, location)
+        + ", ?, ?, ?, ?, ?, ?, ?, ?, NULL FROM " + q(c.table);
+  }
+
+  /**
+   * IDの自動振り分けのために追加
+   * 新しいIDを決める式(INSERT ... SELECT の先頭に入る)。
+   * 保管場所の「ブロック」(玄関=1xxx、トイレ=7xxx のような千の位以上)が分かるときは、
+   * そのブロックの最大ID+1 にして、同じ場所のIDが固まるようにする。
+   * ブロックが満杯になるとき、保管場所が空のとき、初登場の場所のときは、全体の最大ID+1にする。
+   */
+  private String nextIdExpr(Connection conn, String location) throws SQLException {
+    String id = q(c.colId);
+    String overall = "COALESCE(MAX(" + id + "), 0) + 1";
+    Integer block = findBlock(conn, location);
+    if (block == null) {
+      return overall;
+    }
+    int lo = block * 1000; // 例: ブロック7 → 7000〜7999(最初のIDは7001)
+    int hi = lo + 999;
+    String inBlock = "COALESCE(MAX(CASE WHEN " + id + " BETWEEN " + lo + " AND " + hi + " THEN "
+        + id + " END), " + lo + ") + 1";
+    return "CASE WHEN " + inBlock + " > " + hi + " THEN " + overall + " ELSE " + inBlock + " END";
+  }
+
+  /**
+   * 同じ保管場所の既存データのうち、いちばん小さいIDから「ブロック」(ID ÷ 1000 の商)を求める。
+   * 保管場所が空・その場所のデータがまだ無いときは null(= 全体の最大ID+1にする)
+   */
+  private Integer findBlock(Connection conn, String location) throws SQLException {
+    if (location == null || location.isEmpty()) {
+      return null;
+    }
+    String sql =
+        "SELECT MIN(" + q(c.colId) + ") FROM " + q(c.table) + " WHERE " + q(c.colLocation) + " = ?";
+    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+      ps.setString(1, location);
+      try (ResultSet rs = ps.executeQuery()) {
+        if (rs.next()) {
+          int min = rs.getInt(1);
+          if (!rs.wasNull()) {
+            return min / 1000;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   // 「使い切った日」を編集するために、以下の部分を変更
@@ -267,10 +323,17 @@ public class JdbcItemRepository implements ItemRepository {
 
   @Override
   public void insert(Item item) throws SQLException {
-    try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(insertSql())) {
+
+    // 変更前（IDの自動振り分けのために変更）
+    // try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(insertSql())) {
+
+    // 変更後（IDの自動振り分けのために変更）
+    try (Connection conn = open();
+        PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation()))) {
       bind(conn, ps, item);
       ps.executeUpdate();
     }
+
   }
 
   // 「使い切った日」を編集するために、ps.setInt(9, item.getId());→ps.setInt(10, item.getId());に変更
