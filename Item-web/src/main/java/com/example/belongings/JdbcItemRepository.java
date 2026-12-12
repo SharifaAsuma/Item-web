@@ -92,7 +92,11 @@ public class JdbcItemRepository implements ItemRepository {
     String[][] columns = {{"col.id", c.colId}, {"col.name", c.colName},
         {"col.category", c.colCategory}, {"col.location", c.colLocation},
         {"col.purchase", c.colPurchase}, {"col.price", c.colPrice}, {"col.store", c.colStore},
-        {"col.warranty", c.colWarranty}, {"col.note", c.colNote}, {"col.dispose", c.colDispose}};
+        // 変更前
+        // {"col.warranty", c.colWarranty}, {"col.note", c.colNote}, {"col.dispose", c.colDispose}};
+        // 変更前
+        {"col.warranty", c.colWarranty}, {"col.note", c.colNote}, {"col.dispose", c.colDispose},
+        {"col.status", c.colStatus}};
 
     for (String[] col : columns) {
       // 0件しか返さないSELECTで、その列が存在するかだけを確かめる
@@ -196,16 +200,21 @@ public class JdbcItemRepository implements ItemRepository {
   // private String insertSql() {
 
   // 変更後（IDの自動振り分けのために変更）
-  private String insertSql(Connection conn, String location) throws SQLException {
+  // ＋引数に status を追加
+  private String insertSql(Connection conn, String location, String status) throws SQLException {
+
+    // cols の末尾に ステータス列を追加
     String cols = q(c.colName) + ", " + q(c.colCategory) + ", " + q(c.colLocation) + ", "
         + q(c.colPurchase) + ", " + q(c.colPrice) + ", " + q(c.colStore) + ", " + q(c.colWarranty)
-        + ", " + q(c.colNote) + ", " + q(c.colDispose);
+        + ", " + q(c.colNote) + ", " + q(c.colDispose) + ", " + q(c.colStatus);
 
     // 「使い切った日」を編集するために、以下の部分を変更
     // 【変更前】
     // VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+
     if (c.idAutoIncrement) {
-      return "INSERT INTO " + q(c.table) + " (" + cols + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+      return "INSERT INTO " + q(c.table) + " (" + cols
+          + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '\" + status + \"')";// 自動採番の側:末尾の?の後ろに追加
     }
     // ID列が自動採番でない場合: 「いまの最大ID + 1」を新しいIDにして登録する
     return "INSERT INTO " +
@@ -216,8 +225,8 @@ public class JdbcItemRepository implements ItemRepository {
 
     // 変更後(? の並びは、今のコードのまま変えない)
         q(c.table) + " (" + q(c.colId) + ", " + cols + ") " + "SELECT " + nextIdExpr(conn, location)
-        + ", ?, ?, ?, ?, ?, ?, ?, ?, NULL FROM " + q(c.table);
-  }
+        + ", ?, ?, ?, ?, ?, ?, ?, ?,'\" + status + \"' FROM " + q(c.table);
+  }// 最大ID+1の側: 末尾の ? の後ろに追加(FROM の前)
 
   /**
    * IDの自動振り分けのために追加
@@ -275,6 +284,77 @@ public class JdbcItemRepository implements ItemRepository {
         + q(c.colDispose) + " = ? WHERE " + q(c.colId) + " = ?";
   }
 
+  /**
+   * 手放した日の有無に合わせて、ステータスを整える。
+   * 手放した日あり + VALID(または未設定)→ DELETE
+   * 手放した日なし + DELETE(または未設定)→ VALID
+   * SECRET・LOST など、それ以外のステータスは変えない。
+   */
+  private void syncStatus(Connection conn, int id) throws SQLException {
+
+    String before = readStatus(conn, id);// ← 追加: 変更前のステータス(DELETE になった瞬間かどうかの判定用)
+    String st = q(c.colStatus);
+
+    String sql = "UPDATE " + q(c.table) + " SET " + st + " = CASE" + " WHEN " + q(c.colDispose)
+        + " IS NOT NULL AND (" + st + " = 'VALID' OR " + st + " IS NULL) THEN 'DELETE'" + " WHEN "
+        + q(c.colDispose) + " IS NULL AND (" + st + " = 'DELETE' OR " + st
+        + " IS NULL) THEN 'VALID'" + " ELSE " + st + " END WHERE " + q(c.colId) + " = ?";
+
+    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+      ps.setInt(1, id);
+      ps.executeUpdate();
+    }
+
+    // ↓ 追加: DELETE になったばかりのアイテムなら、IDを同じブロックの末尾に振り直す
+    if (!"DELETE".equals(before) && "DELETE".equals(readStatus(conn, id))) {
+      moveToBlockEnd(conn, id);
+    }
+
+  }
+
+  /** 指定IDのステータスを返す(行が無い・未設定のときは null) */
+  private String readStatus(Connection conn, int id) throws SQLException {
+    String sql =
+        "SELECT " + q(c.colStatus) + " FROM " + q(c.table) + " WHERE " + q(c.colId) + " = ?";
+    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+      ps.setInt(1, id);
+      try (ResultSet rs = ps.executeQuery()) {
+        return rs.next() ? rs.getString(1) : null;
+      }
+    }
+  }
+
+  /**
+   * DELETE にしたアイテムのIDを、同じブロック(千の位以上が同じIDの範囲)の末尾に振り直す。
+   * 例: 玄関(1001〜1034)の 1025 → 1035
+   * すでにブロックの末尾のとき、ブロックが満杯のときは、何もしない。
+   */
+  private void moveToBlockEnd(Connection conn, int id) throws SQLException {
+    int lo = (id / 1000) * 1000; // 例: 1025 → 1000
+    int hi = lo + 999; // → 1999
+    String maxSql = "SELECT MAX(" + q(c.colId) + ") FROM " + q(c.table) + " WHERE " + q(c.colId)
+        + " BETWEEN ? AND ?";
+    int max;
+    try (PreparedStatement ps = conn.prepareStatement(maxSql)) {
+      ps.setInt(1, lo);
+      ps.setInt(2, hi);
+      try (ResultSet rs = ps.executeQuery()) {
+        rs.next();
+        max = rs.getInt(1);
+      }
+    }
+    if (max == id || max + 1 > hi) {
+      return;
+    }
+    String updSql =
+        "UPDATE " + q(c.table) + " SET " + q(c.colId) + " = ? WHERE " + q(c.colId) + " = ?";
+    try (PreparedStatement ps = conn.prepareStatement(updSql)) {
+      ps.setInt(1, max + 1);
+      ps.setInt(2, id);
+      ps.executeUpdate();
+    }
+  }
+
   private String deleteSql() {
     return "DELETE FROM " + q(c.table) + " WHERE " + q(c.colId) + " = ?";
   }
@@ -329,7 +409,13 @@ public class JdbcItemRepository implements ItemRepository {
 
     // 変更後（IDの自動振り分けのために変更）
     try (Connection conn = open();
-        PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation()))) {
+
+        // 変更前
+        // PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation()))) {
+
+        // 変更後
+        PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation(),
+            item.getDisposalDate() != null ? "DELETE" : "VALID"))) {
       bind(conn, ps, item);
       ps.executeUpdate();
     }
@@ -342,7 +428,16 @@ public class JdbcItemRepository implements ItemRepository {
     try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(updateSql())) {
       bind(conn, ps, item);
       ps.setInt(10, item.getId());// 9番目の ? は WHERE の id
-      return ps.executeUpdate();
+
+      // 変更前
+      // return ps.executeUpdate();
+
+      // 変更後(update() は item.getId()、他の2つは id を渡す)
+      int n = ps.executeUpdate();
+      if (n > 0) {
+        syncStatus(conn, item.getId()); // markDisposed / unmarkDisposed では syncStatus(conn, id)
+      }
+      return n;
     }
   }
 
@@ -359,7 +454,16 @@ public class JdbcItemRepository implements ItemRepository {
     try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(setDisposalSql())) {
       setDate(ps, 1, LocalDate.now(), isSqlite(conn));
       ps.setInt(2, id);
-      return ps.executeUpdate();
+
+      // 変更前
+      // return ps.executeUpdate();
+
+      // 変更後(update() は item.getId()、他の2つは id を渡す)
+      int n = ps.executeUpdate();
+      if (n > 0) {
+        syncStatus(conn, id); // markDisposed / unmarkDisposed では syncStatus(conn, id)
+      }
+      return n;
     }
   }
 
@@ -368,7 +472,15 @@ public class JdbcItemRepository implements ItemRepository {
     try (Connection conn = open();
         PreparedStatement ps = conn.prepareStatement(clearDisposalSql())) {
       ps.setInt(1, id);
-      return ps.executeUpdate();
+      // 変更前
+      // return ps.executeUpdate();
+
+      // 変更後(update() は item.getId()、他の2つは id を渡す)
+      int n = ps.executeUpdate();
+      if (n > 0) {
+        syncStatus(conn, id); // markDisposed / unmarkDisposed では syncStatus(conn, id)
+      }
+      return n;
     }
   }
 
