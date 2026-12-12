@@ -34,6 +34,7 @@ public class Config {
   public final String colWarranty; // 保証期限の列
   public final String colNote;
   public final String colDispose; // 手放した日の列
+  public final String colStatus; // ← 追加: ステータス(VALID / DELETE / SECRET / LOST)の列
   public final boolean autoCreateTable;
   public final boolean idAutoIncrement; // ID列がDB側で自動採番されるか
 
@@ -73,6 +74,7 @@ public class Config {
     colWarranty = identifier(p, "col.warranty", "warranty_date");
     colNote = identifier(p, "col.note", "note");
     colDispose = identifier(p, "col.dispose", "disposal_date");
+    colStatus = identifier(p, "col.status", "valid_delete"); // ← 追加
     autoCreateTable = Boolean.parseBoolean(p.getProperty("auto.create.table", "true").trim());
     idAutoIncrement = Boolean.parseBoolean(p.getProperty("id.auto.increment", "true").trim());
 
