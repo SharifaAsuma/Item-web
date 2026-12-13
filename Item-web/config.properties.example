@@ -24,10 +24,14 @@ col.id=ID
 col.name=ITEM_NAME
 col.category=CATEGORY
 col.location=LOCATION
+
+# ロケーション2を追加
+col.location2=LOCATION2
+
 col.purchase=PURCHASE_DATE
 col.price=PRICE
 col.store=SHOP_NAME
-col.warranty=WARRANTY_DATE
+col.warranty=EXPIRATION DATE
 col.note=ITEM_MEMO
 
 # 手放した日の列。ここに日付が入っている所持品は、一覧から自動的に隠れます。
