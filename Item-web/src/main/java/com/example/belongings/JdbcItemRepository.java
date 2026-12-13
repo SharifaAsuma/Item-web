@@ -96,7 +96,7 @@ public class JdbcItemRepository implements ItemRepository {
         // {"col.warranty", c.colWarranty}, {"col.note", c.colNote}, {"col.dispose", c.colDispose}};
         // 変更前
         {"col.warranty", c.colWarranty}, {"col.note", c.colNote}, {"col.dispose", c.colDispose},
-        {"col.status", c.colStatus}};
+        {"col.status", c.colStatus}, {"col.location2", c.colLocation2}};
 
     for (String[] col : columns) {
       // 0件しか返さないSELECTで、その列が存在するかだけを確かめる
@@ -170,7 +170,7 @@ public class JdbcItemRepository implements ItemRepository {
   private String selectColumns() {
     return String.join(", ", q(c.colId), q(c.colName), q(c.colCategory), q(c.colLocation),
         q(c.colPurchase), q(c.colPrice), q(c.colStore), q(c.colWarranty), q(c.colNote),
-        q(c.colDispose));
+        q(c.colDispose), q(c.colStatus), q(c.colLocation2));
   }
 
   /**
@@ -604,7 +604,7 @@ public class JdbcItemRepository implements ItemRepository {
     return new Item(rs.getInt(1), nullToEmpty(rs.getString(2)), nullToEmpty(rs.getString(3)),
         nullToEmpty(rs.getString(4)), toDate(rs.getString(5)), parsePrice(rs.getString(6)),
         nullToEmpty(rs.getString(7)), toDate(rs.getString(8)), nullToEmpty(rs.getString(9)),
-        toDate(rs.getString(10)));
+        toDate(rs.getString(10)), nullToEmpty(rs.getString(11)), nullToEmpty(rs.getString(12)));
   }
 
   /**

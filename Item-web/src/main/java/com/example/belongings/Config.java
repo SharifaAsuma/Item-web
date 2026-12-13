@@ -28,6 +28,7 @@ public class Config {
   public final String colName;
   public final String colCategory;
   public final String colLocation; // 保管場所の列
+  public final String colLocation2; // ← 追加: 保管場所2の列(表示専用)
   public final String colPurchase;
   public final String colPrice;
   public final String colStore;
@@ -68,6 +69,7 @@ public class Config {
     colName = identifier(p, "col.name", "name");
     colCategory = identifier(p, "col.category", "category");
     colLocation = identifier(p, "col.location", "location");
+    colLocation2 = identifier(p, "col.location2", "location2"); // ← 追加
     colPurchase = identifier(p, "col.purchase", "purchase_date");
     colPrice = identifier(p, "col.price", "price");
     colStore = identifier(p, "col.store", "store");

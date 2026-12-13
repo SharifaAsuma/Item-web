@@ -68,7 +68,8 @@ body {
 }
 
 .wrap {
-	max-width: 1120px;
+	max-width: 1400px;
+	/* 1120px → 1400pxへ変更 */
 	margin: 0 auto;
 	padding: 0 24px;
 }
@@ -999,5 +1000,23 @@ tbody tr.group-row {
 
 	.group-row td::before {
 		content: none;
+	}
+
+	/* ID・ステータスの表示 */
+	td.id {
+		white-space: nowrap;
+		color: var(--ink-soft);
+		font-size: 0.85rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.status-badge {
+		display: inline-block;
+		padding: 3px 11px;
+		border-radius: var(--radius-pill);
+		font-size: 0.72rem;
+		font-weight: 700;
+		letter-spacing: 0.03em;
+		white-space: nowrap;
 	}
 }

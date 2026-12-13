@@ -383,6 +383,8 @@ public class ApiServer {
     b.append(",\"disposed\":").append(it.isDisposed());
     b.append(",\"disposal\":")
         .append(it.getDisposalDate() == null ? "null" : Json.str(it.getDisposalDate().toString()));// ←「使い切った日」を編集するために、後に追加
+    b.append(",\"status\":").append(Json.str(it.getStatus()));
+    b.append(",\"location2\":").append(Json.str(it.getLocation2()));
     b.append(",\"daysUntilWarranty\":").append(days == null ? "null" : days);
     b.append("}");
     return b.toString();

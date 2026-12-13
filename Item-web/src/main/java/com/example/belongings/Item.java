@@ -19,9 +19,22 @@ public class Item {
   private final LocalDate warrantyDate; // 保証期限(未入力なら null)
   private final String note; // 備考
   private final LocalDate disposalDate; // 手放した日(まだ持っていれば null)
+  private final String status; // ステータス(VALID / DELETE / SECRET / LOST)。表示専用
+  private final String location2; // 保管場所2。表示専用
 
+  /** 登録・更新用(ステータスと保管場所2は使わないので空にする) */
   public Item(int id, String name, String category, String location, LocalDate purchaseDate,
       int price, String store, LocalDate warrantyDate, String note, LocalDate disposalDate) {
+    this(id, name, category, location, purchaseDate, price, store, warrantyDate, note, disposalDate,
+        "", "");
+  }
+
+  /** DBから読み出した結果用(ステータスと保管場所2も持つ) */
+  public Item(int id, String name, String category, String location, LocalDate purchaseDate,
+      int price, String store, LocalDate warrantyDate, String note, LocalDate disposalDate,
+      String status, String location2) {
+    this.status = status;
+    this.location2 = location2;
     this.id = id;
     this.name = name;
     this.category = category;
@@ -84,6 +97,14 @@ public class Item {
 
   public String getNote() {
     return note;
+  }
+
+  public String getStatus() {
+    return status;
+  }
+
+  public String getLocation2() {
+    return location2;
   }
 
   public LocalDate getDisposalDate() {

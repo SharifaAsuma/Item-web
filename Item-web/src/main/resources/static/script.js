@@ -188,7 +188,7 @@ function renderFromState() {
 
 /** 名前・保管場所・購入店舗・備考のいずれかに検索文字列が含まれているか */
 function matchesSearch(item) {
-	const text = `${item.name} ${item.location} ${item.store} ${item.note}`.toLowerCase();
+	const text = `${item.id} ${item.name} ${item.location} ${item.location2} ${item.store} ${item.note}`.toLowerCase();
 	return text.includes(currentSearch);
 }
 
@@ -218,9 +218,14 @@ function sortItems(items, sort) {
 		switch (sort.key) {
 			case "name":
 			case "category":
+			case "status":      // ← 追加
+			case "location2":   // ← 追加
 			//case "location":← 玄関に近い順にソートするため、"location" を削除
 			case "store":
 				cmp = a[sort.key].localeCompare(b[sort.key], "ja");
+				break;
+			case "id":          // ← 追加
+				cmp = a.id - b.id;
 				break;
 			case "location":                   // ← 追加
 				// 五十音順ではなく、保管場所の並び順(玄関に近い順)で比べる
@@ -278,9 +283,12 @@ function renderTable(items) {
 		const tr = document.createElement("tr");
 		tr.className = rowClass(item);
 
+		tr.appendChild(cell(item.id, "ID", "id"));//←追加
 		tr.appendChild(cell(item.name, "名前", "name"));
+		tr.appendChild(statusCell(item.status));
 		tr.appendChild(categoryCell(item.category));
 		tr.appendChild(cell(item.location || "-", "保管場所"));
+		tr.appendChild(cell(item.location2 || "-", "保管場所2"));
 		tr.appendChild(cell(item.purchase ?? "-", "購入日", "date"));
 		tr.appendChild(cell(formatYen(item.price), "値段", "num"));
 		tr.appendChild(cell(item.store || "-", "購入店舗"));
@@ -340,7 +348,10 @@ function groupRow(name, count) {
 	const tr = document.createElement("tr");
 	tr.className = "group-row";
 	const td = document.createElement("td");
-	td.colSpan = 9;
+
+	//td.colSpan = 9;
+	td.colSpan = 12;   // 見出し行の幅を9 → 12に変更
+
 	td.innerHTML = `${escapeHtml(name)}<span class="tab-count">${count}</span>`;
 	tr.appendChild(td);
 	return tr;
@@ -462,6 +473,33 @@ function categoryColor(name) {
 		hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
 	}
 	return CATEGORY_FALLBACK_PALETTE[hash % CATEGORY_FALLBACK_PALETTE.length];
+}
+
+// ステータスの色とひとこと説明(画面に出す文字は VALID などの値そのまま。説明はマウスを乗せたときに出る)
+const STATUS_STYLES = {
+	VALID: { bg: "#E6F5EC", fg: "#2E7D4F", tip: "現在使っている" },
+	DELETE: { bg: "#F0F0F1", fg: "#6B7280", tip: "処分している" },
+	SECRET: { bg: "#F3E8FB", fg: "#7A3FB0", tip: "持っていることを内緒にしたい" },
+	LOST: { bg: "#FDECEA", fg: "#C2362B", tip: "失くした" },
+};
+
+/** ステータス列のセル。色付きのバッジで表示する(空・未知の値はグレー) */
+function statusCell(status) {
+	const td = document.createElement("td");
+	td.dataset.label = "ステータス"; // スマホ表示で見出しとして出す文字
+	if (!status) {
+		td.textContent = "-";
+		return td;
+	}
+	const s = STATUS_STYLES[status] ?? { bg: "#F0F0F1", fg: "#6B7280", tip: "" };
+	const badge = document.createElement("span");
+	badge.className = "status-badge";
+	badge.style.background = s.bg;
+	badge.style.color = s.fg;
+	badge.title = s.tip;
+	badge.textContent = status;
+	td.appendChild(badge);
+	return td;
 }
 
 /** カテゴリ列のセル。色付きのバッジ(丸みのあるラベル)として表示する */
