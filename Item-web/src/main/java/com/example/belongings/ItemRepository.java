@@ -24,6 +24,12 @@ public interface ItemRepository {
   /** 新規登録する */
   void insert(Item item) throws SQLException;
 
+  /** IDを指定して新規登録する(IDの重複は呼び出し側で先に確認しておく) */
+  void insertWithId(Item item) throws SQLException;
+
+  /** IDを oldId から newId に変更する。変更した件数(0なら対象なし)を返す */
+  int changeId(int oldId, int newId) throws SQLException;
+
   /** 更新する。更新した件数(0なら対象なし)を返す */
   int update(Item item) throws SQLException;
 
