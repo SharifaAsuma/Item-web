@@ -41,6 +41,7 @@ public class ApiServer {
   private final ItemRepository repo;
   private final HttpServer server;
   private final Path staticDir; // HTML/CSS/JS を置いているフォルダ
+  private static final String DUPLICATE_ID = "ID番号が重複しています"; // IDの編集用に追加
 
   /** URLの中の {id} 部分を取り出すための正規表現。例: /api/items/12/dispose */
   private static final Pattern ITEM_PATH =
@@ -159,29 +160,69 @@ public class ApiServer {
 
   /** POST /api/items : 追加。成功したら作成後の一覧を返す */
   private void createItem(HttpExchange ex) throws SQLException, IOException {
+
     Map<String, String> body = Json.parseFlatObject(readBody(ex));
+
     ValidationResult r = parseAndValidate(body, 0);
+
     if (!r.errors.isEmpty()) {
       sendJson(ex, 400, errorsJson(r.errors));
       return;
     }
-    repo.insert(r.item);
+
+    // repo.insert(r.item);
+    // 上記の1行を、以下に差し替え
+
+    if (r.requestedId != null) {
+
+      // ID番号を指定された場合: 重複していなければ、そのIDで登録する
+      if (repo.findById(r.requestedId) != null) {
+        sendJson(ex, 400, errorsJson(java.util.List.of(DUPLICATE_ID)));
+        return;
+      }
+
+      r = parseAndValidate(body, r.requestedId); // IDを入れた状態の Item を作り直す
+      repo.insertWithId(r.item);
+
+    } else {
+      repo.insert(r.item); // 空欄なら、これまでどおり自動でIDを振る
+    }
+
     sendJson(ex, 200, "{\"ok\":true}");
   }
 
   /** PUT /api/items/{id} : 更新 */
   private void updateItem(HttpExchange ex, int id) throws SQLException, IOException {
+
     Map<String, String> body = Json.parseFlatObject(readBody(ex));
     ValidationResult r = parseAndValidate(body, id);
+
     if (!r.errors.isEmpty()) {
       sendJson(ex, 400, errorsJson(r.errors));
       return;
     }
+
+    if (r.requestedId != null && r.requestedId != id) {
+      // ID番号を変更された場合: 重複していなければ、先にIDだけ付け替える
+      int newId = r.requestedId;
+      if (repo.findById(newId) != null) {
+        sendJson(ex, 400, errorsJson(java.util.List.of(DUPLICATE_ID)));
+        return;
+      }
+      if (repo.changeId(id, newId) == 0) {
+        sendJson(ex, 404, "{\"error\":" + Json.str("更新対象が見つかりませんでした") + "}");
+        return;
+      }
+      r = parseAndValidate(body, newId); // 新しいIDを入れた状態の Item を作り直す
+    }
+
     int n = repo.update(r.item);
+
     if (n == 0) {
       sendJson(ex, 404, "{\"error\":" + Json.str("更新対象が見つかりませんでした") + "}");
       return;
     }
+
     sendJson(ex, 200, "{\"ok\":true}");
   }
 
@@ -296,6 +337,7 @@ public class ApiServer {
 
   private static class ValidationResult {
     Item item;
+    Integer requestedId; // ← 追加: フォームで入力されたID番号(空欄なら null)
     java.util.List<String> errors = new java.util.ArrayList<>();
   }
 
@@ -324,8 +366,23 @@ public class ApiServer {
     LocalDate warranty = parseOptionalDate("保証期限", f.get("warranty"), r.errors);
     LocalDate disposal = parseOptionalDate("手放した日", f.get("disposal"), r.errors); // ←
                                                                                   // 「使い切った日」を編集するために、後に追加
-
     int price = 0;
+
+    // ID番号(任意): 空欄なら null。入力があれば1以上の整数かを確認する
+    String idText = trimOrEmpty(f.get("id"));
+    if (!idText.isEmpty()) {
+      try {
+        int v = Integer.parseInt(idText);
+        if (v < 1) {
+          r.errors.add("ID番号は1以上の半角の整数で入力してください。");
+        } else {
+          r.requestedId = v;
+        }
+      } catch (NumberFormatException e) {
+        r.errors.add("ID番号は1以上の半角の整数で入力してください。");
+      }
+    }
+
     String priceText = trimOrEmpty(f.get("price"));
     if (!priceText.isEmpty()) {
       try {
@@ -462,4 +519,6 @@ public class ApiServer {
       return "application/javascript; charset=UTF-8";
     return "application/octet-stream";
   }
+
+
 }

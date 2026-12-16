@@ -54,6 +54,7 @@ const el = {
 	locationOptions: document.getElementById("locationOptions"),
 
 	itemId: document.getElementById("itemId"),
+	fieldId: document.getElementById("fieldId"),// IDの編集用に追加
 	fieldName: document.getElementById("fieldName"),
 	fieldCategory: document.getElementById("fieldCategory"),
 	fieldLocation: document.getElementById("fieldLocation"),
@@ -543,6 +544,7 @@ function operationsCell(item) {
 function openForm(item) {
 	el.formErrors.hidden = true;
 	el.formTitle.textContent = item ? "所持品を編集" : "所持品を追加";
+	el.fieldId.value = item ? item.id : ""; // IDの編集用に追加(新規は空欄)
 	el.itemId.value = item ? item.id : "";
 	el.fieldName.value = item ? item.name : "";
 	el.fieldCategory.value = item ? item.category : el.fieldCategory.options[0]?.value ?? "";
@@ -568,6 +570,7 @@ async function onSubmitForm(event) {
 	event.preventDefault(); // ブラウザ標準のページ送信を止める(fetchで送るため)
 
 	const body = {
+		id: el.fieldId.value, // IDの編集用に追加 
 		name: el.fieldName.value.trim(),
 		category: el.fieldCategory.value,
 		location: el.fieldLocation.value.trim(),

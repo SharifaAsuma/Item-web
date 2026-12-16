@@ -201,32 +201,51 @@ public class JdbcItemRepository implements ItemRepository {
 
   // 変更後（IDの自動振り分けのために変更）
   // ＋引数に status を追加
-  private String insertSql(Connection conn, String location, String status) throws SQLException {
+  // private String insertSql(Connection conn, String location, String status) throws SQLException {
+  //
+  // // cols の末尾に ステータス列を追加
+  // String cols = q(c.colName) + ", " + q(c.colCategory) + ", " + q(c.colLocation) + ", "
+  // + q(c.colPurchase) + ", " + q(c.colPrice) + ", " + q(c.colStore) + ", " + q(c.colWarranty)
+  // + ", " + q(c.colNote) + ", " + q(c.colDispose) + ", " + q(c.colStatus);
 
-    // cols の末尾に ステータス列を追加
-    String cols = q(c.colName) + ", " + q(c.colCategory) + ", " + q(c.colLocation) + ", "
+  // 「使い切った日」を編集するために、以下の部分を変更
+  // 【変更前】
+  // VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+
+  // if (c.idAutoIncrement) {
+  // return "INSERT INTO " + q(c.table) + " (" + cols
+  // + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '\" + status + \"')";// 自動採番の側:末尾の?の後ろに追加
+  // }
+  // ID列が自動採番でない場合: 「いまの最大ID + 1」を新しいIDにして登録する
+  // return "INSERT INTO " +
+
+  // 変更前（IDの自動振り分けのために変更）
+  // q(c.table) + " (" + q(c.colId) + ", " + cols + ") " + "SELECT COALESCE(MAX(" + q(c.colId)
+  // + "), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM " + q(c.table);
+
+  // 変更後(? の並びは、今のコードのまま変えない)
+  // q(c.table) + " (" + q(c.colId) + ", " + cols + ") " + "SELECT " + nextIdExpr(conn, location)
+  // + ", ?, ?, ?, ?, ?, ?, ?, ?,'\" + status + \"' FROM " + q(c.table);
+  // }// 最大ID+1の側: 末尾の ? の後ろに追加(FROM の前)
+
+  /** 登録する列(IDを除く)の並び。bind() の ? の並びと必ず同じ順にすること */
+  private String insertColumns() {
+    return q(c.colName) + ", " + q(c.colCategory) + ", " + q(c.colLocation) + ", "
         + q(c.colPurchase) + ", " + q(c.colPrice) + ", " + q(c.colStore) + ", " + q(c.colWarranty)
         + ", " + q(c.colNote) + ", " + q(c.colDispose) + ", " + q(c.colStatus);
+  }
 
-    // 「使い切った日」を編集するために、以下の部分を変更
-    // 【変更前】
-    // VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
-
+  /** 登録のSQL(IDはアプリ側で決める)。? は bind() と同じ9個(名前〜手放した日)。ステータスは文字で直接入れる */
+  private String insertSql(Connection conn, String location, String status) throws SQLException {
     if (c.idAutoIncrement) {
-      return "INSERT INTO " + q(c.table) + " (" + cols
-          + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '\" + status + \"')";// 自動採番の側:末尾の?の後ろに追加
+      return "INSERT INTO " + q(c.table) + " (" + insertColumns()
+          + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '" + status + "')";
     }
-    // ID列が自動採番でない場合: 「いまの最大ID + 1」を新しいIDにして登録する
-    return "INSERT INTO " +
-
-    // 変更前（IDの自動振り分けのために変更）
-    // q(c.table) + " (" + q(c.colId) + ", " + cols + ") " + "SELECT COALESCE(MAX(" + q(c.colId)
-    // + "), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM " + q(c.table);
-
-    // 変更後(? の並びは、今のコードのまま変えない)
-        q(c.table) + " (" + q(c.colId) + ", " + cols + ") " + "SELECT " + nextIdExpr(conn, location)
-        + ", ?, ?, ?, ?, ?, ?, ?, ?,'\" + status + \"' FROM " + q(c.table);
-  }// 最大ID+1の側: 末尾の ? の後ろに追加(FROM の前)
+    // ID列が自動採番でない場合: 保管場所のブロックの「最大ID + 1」を新しいIDにして登録する
+    return "INSERT INTO " + q(c.table) + " (" + q(c.colId) + ", " + insertColumns() + ") "
+        + "SELECT " + nextIdExpr(conn, location) + ", ?, ?, ?, ?, ?, ?, ?, ?, ?, '" + status
+        + "' FROM " + q(c.table);
+  }
 
   /**
    * IDの自動振り分けのために追加
@@ -401,23 +420,66 @@ public class JdbcItemRepository implements ItemRepository {
     }
   }
 
+  // @Override
+  // public void insert(Item item) throws SQLException {
+
+  // 変更前（IDの自動振り分けのために変更）
+  // try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(insertSql())) {
+
+  // 変更後（IDの自動振り分けのために変更）
+  // try (Connection conn = open();
+
+  // 変更前
+  // PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation()))) {
+
+  // 変更後
+  // PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation(),
+  // item.getDisposalDate() != null ? "DELETE" : "VALID"))) {
+  // bind(conn, ps, item);
+  // ps.executeUpdate();
+  // }
+
+  // }
+
   @Override
   public void insert(Item item) throws SQLException {
 
-    // 変更前（IDの自動振り分けのために変更）
-    // try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(insertSql())) {
+    String status = item.getDisposalDate() != null ? "DELETE" : "VALID";
 
-    // 変更後（IDの自動振り分けのために変更）
     try (Connection conn = open();
-
-        // 変更前
-        // PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation()))) {
-
-        // 変更後
-        PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation(),
-            item.getDisposalDate() != null ? "DELETE" : "VALID"))) {
+        PreparedStatement ps = conn.prepareStatement(insertSql(conn, item.getLocation(), status))) {
       bind(conn, ps, item);
       ps.executeUpdate();
+    }
+
+  }
+
+  @Override
+  public void insertWithId(Item item) throws SQLException {
+
+    String status = item.getDisposalDate() != null ? "DELETE" : "VALID";
+
+    // IDは数値(int)なので、そのままSQLに書き込んでも安全。? は bind() と同じ9個
+    String sql = "INSERT INTO " + q(c.table) + " (" + q(c.colId) + ", " + insertColumns()
+        + ") VALUES (" + item.getId() + ", ?, ?, ?, ?, ?, ?, ?, ?, ?, '" + status + "')";
+
+    try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(sql)) {
+      bind(conn, ps, item);
+      ps.executeUpdate();
+    }
+
+  }
+
+  @Override
+  public int changeId(int oldId, int newId) throws SQLException {
+
+    String sql =
+        "UPDATE " + q(c.table) + " SET " + q(c.colId) + " = ? WHERE " + q(c.colId) + " = ?";
+
+    try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(sql)) {
+      ps.setInt(1, newId);
+      ps.setInt(2, oldId);
+      return ps.executeUpdate();
     }
 
   }
