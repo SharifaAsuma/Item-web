@@ -294,7 +294,7 @@ function renderTable(items) {
 		tr.appendChild(cell(item.store || "-", "購入店舗"));
 		tr.appendChild(warrantyCell(item));
 		tr.appendChild(cell(item.note, "備考", "note"));
-		tr.appendChild(operationsCell(item));
+		tr.appendChild(operationsCell(item));   // ← これが無いとボタンが出ない
 
 		el.itemsBody.appendChild(tr);
 	}
